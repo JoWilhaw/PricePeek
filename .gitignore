@@ -1,0 +1,11 @@
+.env*
+*.pem
+*.key
+*.log
+*.db
+*.sqlite*
+.venv/
+__pycache__/
+.pytest_cache/
+runtime/
+eval/verification/
