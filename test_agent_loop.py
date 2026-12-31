@@ -9,6 +9,7 @@ from agentscope.model import ChatModelBase, ChatResponse
 from agentscope.tool import FunctionTool, ToolChunk
 from pydantic import BaseModel
 
+from app.application.harness.context import ContextBudget
 from app.application.tools.task_dispatch_tool import (
     agent_factory,
     build_dispatch,
@@ -35,6 +36,9 @@ class ScriptedModel(ChatModelBase):
 
     async def _call_api(self, model_name, messages, **kwargs):
         self.calls.append(self.model)
+        constraints = [m for m in messages if m.name == "buyer_constraints"]
+        if len(constraints) != int(self.model == "main"):
+            raise AssertionError("约束注入缺失、重复或泄露到专家")
         if self.first:
             self.first = False
             if self.model == "main":
@@ -77,9 +81,21 @@ async def product_search_tool(sku: str) -> ToolChunk:
 class LoopTest(unittest.IsolatedAsyncioTestCase):
     async def test_four_calls(self):
         calls, state = [], {}
+
+        async def count(messages, tools):
+            return 100
+
+        def middleware(role):
+            return (
+                [ContextBudget(1000, count, None, lambda: {"budget": {"value": 100}})]
+                if role == "main"
+                else []
+            )
+
         build = agent_factory(
             lambda role: ScriptedModel(role, calls),
             {"main": "派发检索", "search_agent": "核对商品"},
+            middleware_factory=middleware,
         )
         dispatch = build_dispatch(
             build, lambda _: [FunctionTool(product_search_tool, is_read_only=True)]

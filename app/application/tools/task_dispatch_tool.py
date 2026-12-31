@@ -47,13 +47,14 @@ def record_result(tool, args, payload, status="success"):
     return detector.observe(tool, args, payload, status)
 
 
-def agent_factory(model_factory, prompts):
+def agent_factory(model_factory, prompts, *, middleware_factory=None):
     def build(role, tools):
         return Agent(
             name=role,
             model=model_factory(role),
             system_prompt=prompts[role],
             toolkit=Toolkit(tools=tools),
+            middlewares=middleware_factory(role) if middleware_factory else [],
             react_config=ReActConfig(max_iters=6),
         )
 

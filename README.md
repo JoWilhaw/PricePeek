@@ -1,6 +1,6 @@
 # PricePeek-agent
 
-面向电商比价的多智能体项目。当前开放 AgentScope 任务派发、执行约束和 Redis 控制模块。可离线运行四次模型调用的示例，无需 API Key。
+面向电商比价的多智能体项目。当前开放 AgentScope 任务派发、上下文治理、偏好记忆和 Redis 控制模块。可离线运行四次模型调用的示例，无需 API Key。
 
 ## 快速运行
 
@@ -29,6 +29,24 @@ python -m unittest -v test_agent_loop test_agents
 - [编排测试](test_agents.py) 覆盖并发证据隔离、只读约束、失败重试、依赖阻塞、取消清理和订单查询。
 
 本仓库未包含完整 Web 服务、真实商品数据、审批服务和模型凭据。
+
+## 上下文与长期记忆
+
+[ContextBudget](app/application/harness/context.py) 通过 AgentScope 的 on_model_call 钩子处理请求副本。在当前 buyer 消息前注入预算和目的地，保留系统前缀。超过输入限额后先裁剪历史工具输出，再摘要历史轮次。摘要函数和包含工具 Schema 的计量函数由调用方提供。当前轮超限会明确报错，原会话仍可用于重试。接线示例见 [四次调用测试](test_agent_loop.py)。
+
+[候选队列](app/infrastructure/candidates.py) 接收明确的长期喜好单句。调用方从已认证会话取得买家身份，将消息交给 enqueue。[Worker](app/memory_worker.py) 通过 PostgreSQL 行锁领取任务，租约为两分钟，最多领取三次。候选七天过期，用户通过 pending 查看后由 decide 确认或拒绝。同主题冲突与过期版本需要重新核对。当前模块提供 Python 接口，未包含审批页面。
+
+[PreferenceIndex](app/infrastructure/pg_memory.py) 以 PostgreSQL 为准。调用方准备专用 Qdrant 集合和异步向量函数，确认或撤回后按买家串行调用 sync。recall 先检索向量，再验证当前事实。正向偏好按名次与 180 天半衰期排序，负向约束全部保留。
+
+### 运行与验证
+
+~~~sh
+python -m unittest -v test_context test_memory
+~~~
+
+未设置 PRICEPEEK_TEST_DATABASE_URL 时跳过数据库集成用例。完整验证需指定支持创建临时 schema 的独立 PostgreSQL 测试库。测试使用合成向量和内存 Qdrant，结束后清理本次创建的 schema。
+
+启动独立 Worker 时，先在专用数据库执行 [建表脚本](app/infrastructure/memory.sql)，通过环境变量 PRICEPEEK_DATABASE_URL 提供连接地址，运行 python -m app.memory_worker。不要把连接凭据写入仓库。
 
 ## Redis 控制模块
 

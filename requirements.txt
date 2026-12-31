@@ -1,2 +1,4 @@
 redis==8.1.0
 agentscope==2.0.8
+asyncpg==0.32.0
+qdrant-client==1.19.0
